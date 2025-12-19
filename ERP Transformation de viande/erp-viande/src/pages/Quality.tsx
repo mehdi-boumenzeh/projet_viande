@@ -1,35 +1,41 @@
-import React from 'react';
-import { ClipboardCheck, Thermometer, ShieldCheck } from 'lucide-react';
+
+import React, { useState, useEffect } from 'react';
+import { ShieldCheck, Thermometer, FileText, ClipboardCheck, AlertTriangle, CheckCircle, Search, Filter } from 'lucide-react';
+import { qualityService } from '../services/qualityService';
+import type { QualityLog } from '../services/qualityService';
 
 export const Quality: React.FC = () => {
-    const [showNewLog, setShowNewLog] = React.useState(false);
-    const [logs, setLogs] = React.useState([
-        { room: 'Chambre Froide 1', temp: '2.4°C', status: 'normal', time: '10:00' },
-        { room: 'Chambre Froide 2', temp: '3.1°C', status: 'normal', time: '10:05' },
-        { room: 'Atelier Découpe', temp: '8.5°C', status: 'warning', time: '10:15' },
-    ]);
-    const [newLog, setNewLog] = React.useState({
+    const [activeTab, setActiveTab] = useState('haccp');
+    const [logs, setLogs] = useState<QualityLog[]>([]);
+    const [newLog, setNewLog] = useState({
         room: 'Chambre Froide 1',
         temp: ''
     });
 
-    const handleRecordTemperature = () => {
-        if (!newLog.temp) {
-            alert("Veuillez saisir une température");
-            return;
-        }
-
-        const tempValue = parseFloat(newLog.temp);
-        const log = {
-            room: newLog.room,
-            temp: `${tempValue.toFixed(1)}°C`,
-            status: tempValue > 4 && newLog.room.includes('Chambre') ? 'warning' : 'normal',
-            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    useEffect(() => {
+        const fetchLogs = async () => {
+            const data = await qualityService.getLogs();
+            setLogs(data);
         };
+        fetchLogs();
+    }, []);
 
-        setLogs([log, ...logs]);
+    const handleRecordTemperature = async () => {
+        if (!newLog.temp) return;
+
+        await qualityService.addLog({
+            room: newLog.room,
+            temp: newLog.temp,
+            status: Number(newLog.temp) > 4 && newLog.room.includes('Chambre') ? 'warning' : 'normal',
+            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        });
+
+        // Refresh logs
+        const data = await qualityService.getLogs();
+        setLogs(data);
+
         setNewLog({ room: 'Chambre Froide 1', temp: '' });
-        setShowNewLog(false);
+        setActiveTab('haccp');
     };
 
     return (
@@ -40,15 +46,15 @@ export const Quality: React.FC = () => {
                     <p className="text-gray-500 dark:text-gray-400 mt-1">Contrôles sanitaires, relevés de températures et conformité.</p>
                 </div>
                 <button
-                    onClick={() => setShowNewLog(!showNewLog)}
-                    className="flex items-center px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-all shadow-md hover:shadow-lg"
+                    onClick={() => setActiveTab(activeTab === 'new' ? 'haccp' : 'new')}
+                    className={`flex items - center px - 4 py - 2 ${activeTab === 'new' ? 'bg-gray-600' : 'bg-red-600'} text - white rounded - lg hover: opacity - 90 transition - all shadow - md hover: shadow - lg`}
                 >
                     <Thermometer className="w-5 h-5 mr-2" />
-                    {showNewLog ? 'Retour au Tableau' : 'Nouveau Relevé'}
+                    {activeTab === 'new' ? 'Retour au Tableau' : 'Nouveau Relevé'}
                 </button>
             </div>
 
-            {showNewLog ? (
+            {activeTab === 'new' ? (
                 <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-8 max-w-3xl mx-auto">
                     <h3 className="text-xl font-bold mb-6 text-gray-900 dark:text-white border-b pb-4 dark:border-gray-700">Enregistrer un relevé de température</h3>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
@@ -103,7 +109,7 @@ export const Quality: React.FC = () => {
                             </div>
                             <div>
                                 <p className="text-base font-bold text-gray-600 dark:text-gray-300">Contrôles Aujourd'hui</p>
-                                <p className="text-2xl font-bold text-gray-900 dark:text-white">12/12</p>
+                                <p className="text-2xl font-bold text-gray-900 dark:text-white">{logs.length}/12</p>
                             </div>
                         </div>
                     </div>
@@ -122,8 +128,8 @@ export const Quality: React.FC = () => {
                                             <p className="font-medium text-gray-900 dark:text-white">{log.room}</p>
                                             <p className="text-xs text-gray-500">{log.time}</p>
                                         </div>
-                                        <div className={`flex items-center px-3 py-1 rounded-full text-sm font-bold ${log.status === 'normal' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'
-                                            }`}>
+                                        <div className={`flex items - center px - 3 py - 1 rounded - full text - sm font - bold ${log.status === 'normal' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'
+                                            } `}>
                                             {log.temp}
                                         </div>
                                     </div>

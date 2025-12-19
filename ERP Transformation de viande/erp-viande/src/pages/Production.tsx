@@ -1,36 +1,43 @@
-import React, { useState } from 'react';
-import { Factory, Clock, CheckCircle, Plus, AlertTriangle } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Factory, Clock, CheckCircle, AlertTriangle, Plus } from 'lucide-react';
+import { productionService } from '../services/productionService';
+import type { ProductionOrder } from '../services/productionService';
 
 export const Production: React.FC = () => {
-    const [activeTab, setActiveTab] = useState('active');
-    const [productions, setProductions] = useState<any[]>([]);
+    const [activeTab, setActiveTab] = useState('current');
+    const [productions, setProductions] = useState<ProductionOrder[]>([]);
     const [newOrder, setNewOrder] = useState({
-        sourceLot: 'LOT-2024-001 (Bœuf Carcasse)',
+        lotId: 'LOT-2024-001 (Bœuf Carcasse)',
         type: 'Découpe Primaire',
         operator: ''
     });
 
-    const handleCreateOrder = () => {
-        if (!newOrder.operator) {
-            alert("Veuillez saisir le nom de l'opérateur");
+    useEffect(() => {
+        const fetchProductions = async () => {
+            const data = await productionService.getProductions();
+            setProductions(data);
+        };
+        fetchProductions();
+    }, [activeTab]); // Refresh when tab changes or just on mount/updates
+
+    const handleCreateOrder = async () => {
+        if (!newOrder.lotId || !newOrder.operator) {
+            alert("Veuillez remplir tous les champs !");
             return;
         }
 
-        const order = {
-            id: `ORD-${Date.now().toString().slice(-4)}`,
-            ...newOrder,
-            status: 'En Cours',
-            startTime: new Date().toLocaleTimeString(),
-            progress: 0
-        };
-
-        setProductions([order, ...productions]);
-        setNewOrder({
-            sourceLot: 'LOT-2024-001 (Bœuf Carcasse)',
-            type: 'Découpe Primaire',
-            operator: ''
+        await productionService.addProduction({
+            lotId: newOrder.lotId,
+            type: newOrder.type,
+            operator: newOrder.operator
         });
-        setActiveTab('active');
+
+        // Refresh list
+        const data = await productionService.getProductions();
+        setProductions(data);
+
+        setNewOrder({ lotId: '', type: 'Découpe', operator: '' });
+        setActiveTab('current');
     };
 
     return (
@@ -122,9 +129,9 @@ export const Production: React.FC = () => {
                                             </span>
                                         </div>
                                         <div className="text-sm text-gray-500 dark:text-gray-400 space-y-1">
-                                            <p>Lot: {prod.sourceLot}</p>
+                                            <p>Lot: {prod.lotId}</p>
                                             <p>Opérateur: {prod.operator}</p>
-                                            <p>Début: {prod.startTime}</p>
+                                            <p>Début: {prod.startTime instanceof Date ? prod.startTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : prod.startTime}</p>
                                         </div>
                                     </div>
                                 ))}
@@ -148,8 +155,8 @@ export const Production: React.FC = () => {
                                 <div className="space-y-2">
                                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Lot Source (Matière Première)</label>
                                     <select
-                                        value={newOrder.sourceLot}
-                                        onChange={(e) => setNewOrder({ ...newOrder, sourceLot: e.target.value })}
+                                        value={newOrder.lotId}
+                                        onChange={(e) => setNewOrder({ ...newOrder, lotId: e.target.value })}
                                         className="w-full rounded-lg border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700/50 p-3"
                                     >
                                         <option>LOT-2024-001 (Bœuf Carcasse)</option>

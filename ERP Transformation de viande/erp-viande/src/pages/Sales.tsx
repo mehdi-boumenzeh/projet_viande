@@ -1,15 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { ShoppingCart, Users, FolderPlus, Search, Filter } from 'lucide-react';
 import { stockService } from '../services/stockService';
+import { salesService } from '../services/salesService';
 import type { StockItem } from '../types/stock';
+import type { SalesOrder } from '../services/salesService';
 
 export const Sales: React.FC = () => {
     const [activeTab, setActiveTab] = useState('orders');
-    const [orders, setOrders] = useState([
-        { id: 'CMD-2024-101', client: 'Boucherie Modèle', date: '05/12/2024', status: 'En Préparation', amount: '1,250.00 €' },
-        { id: 'CMD-2024-102', client: 'Supermarché Local', date: '06/12/2024', status: 'Expédié', amount: '850.50 €' },
-        { id: 'CMD-2024-103', client: 'Restaurant Le Grill', date: '07/12/2024', status: 'En Attente', amount: '2,100.00 €' }
-    ]);
+    const [orders, setOrders] = useState<SalesOrder[]>([]);
     const [newOrder, setNewOrder] = useState({
         client: 'Boucherie Modèle',
         deliveryDate: ''
@@ -31,7 +29,21 @@ export const Sales: React.FC = () => {
         fetchInventory();
     }, []);
 
-    const handleCreateOrder = () => {
+    useEffect(() => {
+        const fetchOrders = async () => {
+            try {
+                const data = await salesService.getOrders();
+                setOrders(data);
+            } catch (error) {
+                console.error("Failed to fetch orders", error);
+            }
+        };
+        if (activeTab === 'orders') {
+            fetchOrders();
+        }
+    }, [activeTab]);
+
+    const handleCreateOrder = async () => {
         if (!newOrder.deliveryDate) {
             alert("Veuillez sélectionner une date de livraison");
             return;
@@ -49,32 +61,35 @@ export const Sales: React.FC = () => {
             return sum + price;
         }, 0);
 
-        const order = {
-            id: `CMD-2024-${100 + orders.length + 1}`,
+        await salesService.addOrder({
             client: newOrder.client,
+            deliveryDate: newOrder.deliveryDate,
             date: new Date().toLocaleDateString('fr-FR'),
-            status: 'En Attente',
-            amount: `${totalAmount.toFixed(2)} €`
-        };
+            amount: `${totalAmount.toFixed(2)} €`,
+            products: selectedProducts
+        });
 
-        setOrders([order, ...orders]);
+        // Refresh orders
+        const data = await salesService.getOrders();
+        setOrders(data);
+
         setNewOrder({ client: 'Boucherie Modèle', deliveryDate: '' });
         setSelectedProducts([]);
         setActiveTab('orders');
     };
 
-    const handleStatusChange = (orderId: string, newStatus: string) => {
-        setOrders(orders.map(order =>
-            order.id === orderId ? { ...order, status: newStatus } : order
-        ));
+    const toggleProduct = (productId: string) => {
+        setSelectedProducts(prev =>
+            prev.includes(productId)
+                ? prev.filter(id => id !== productId)
+                : [...prev, productId]
+        );
     };
 
-    const toggleProduct = (product: string) => {
-        if (selectedProducts.includes(product)) {
-            setSelectedProducts(selectedProducts.filter(p => p !== product));
-        } else {
-            setSelectedProducts([...selectedProducts, product]);
-        }
+    const handleStatusChange = async (orderId: string, newStatus: string) => {
+        await salesService.updateStatus(orderId, newStatus);
+        const data = await salesService.getOrders();
+        setOrders(data);
     };
 
     return (
@@ -203,8 +218,43 @@ export const Sales: React.FC = () => {
                             </div>
                         </div>
                     ) : activeTab === 'clients' ? (
-                        <div className="text-center py-12 text-gray-500">
-                            Liste des clients à venir...
+                        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
+                            <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                                <thead className="bg-gray-50 dark:bg-gray-700/30">
+                                    <tr>
+                                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Client</th>
+                                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Dernière Commande</th>
+                                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Total Commandes</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-100 dark:divide-gray-700">
+                                    {Array.from(new Set(orders.map(o => o.client))).map((clientName, i) => {
+                                        const clientOrders = orders.filter(o => o.client === clientName);
+                                        const lastOrder = clientOrders.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
+                                        return (
+                                            <tr key={i} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                                                    <div className="flex items-center">
+                                                        <div className="h-8 w-8 rounded-full bg-green-100 flex items-center justify-center text-green-600 mr-3">
+                                                            <Users className="w-4 h-4" />
+                                                        </div>
+                                                        {clientName}
+                                                    </div>
+                                                </td>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{lastOrder?.date || '-'}</td>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">{clientOrders.length}</td>
+                                            </tr>
+                                        );
+                                    })}
+                                    {orders.length === 0 && (
+                                        <tr>
+                                            <td colSpan={3} className="px-6 py-12 text-center text-gray-500">
+                                                Aucun client trouvé.
+                                            </td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </table>
                         </div>
                     ) : (
                         /* Orders List */
