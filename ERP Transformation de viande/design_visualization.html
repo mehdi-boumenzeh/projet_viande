@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ERP Design Architecture</title>
+    <script type="module">
+        import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+        mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+    </script>
+    <style>
+        body {
+            font-family: sans-serif;
+            background: #1a1a1a;
+            color: #fff;
+            padding: 2rem;
+        }
+
+        .diagram-container {
+            background: #2a2a2a;
+            padding: 1rem;
+            border-radius: 8px;
+            margin-bottom: 2rem;
+            overflow: auto;
+        }
+
+        h2 {
+            color: #60a5fa;
+            border-bottom: 2px solid #333;
+            padding-bottom: 0.5rem;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>ERP Transformation de Viande - Architecture</h1>
+    <p>Right-click on the diagrams to save them as images.</p>
+
+    <h2>1. Architecture Globale</h2>
+    <div class="diagram-container">
+        <pre class="mermaid">
+graph TD
+    subgraph "Frontend (React + Vite)"
+        UI[Interface Utilisateur Responsive]
+        Auth[Auth Context]
+        
+        subgraph "Modules Fonctionnels"
+            Purchase[Achat & Stock]
+            Prod[Production (MES)]
+            Sales[Vente & Commandes]
+            Quality[Qualité & HACCP]
+        end
+    end
+
+    subgraph "Backend (Firebase Serverless)"
+        FirebaseAuth[Authentication]
+        Firestore[Firestore Database]
+    end
+
+    User((Utilisateur)) --> UI
+    UI --> Auth
+    Auth --> FirebaseAuth
+    
+    Purchase -->|Read/Write| Firestore
+    Prod -->|Read/Write| Firestore
+    Sales -->|Read/Write| Firestore
+    Quality -->|Read/Write| Firestore
+        </pre>
+    </div>
+
+    <h2>2. Diagramme de Classes (Traçabilité & Métier)</h2>
+    <div class="diagram-container">
+        <pre class="mermaid">
+classDiagram
+    class Utilisateur {
+        +String id
+        +String email
+        +String role
+        +authentifier()
+    }
+
+    class Stock {
+        +String id
+        +String refLotInterne
+        +String refLotFournisseur
+        +String nomProduit
+        +Float quantite
+        +String unite
+        +Date dateReception
+        +String statut
+    }
+
+    class OrdreFabrication {
+        +String id
+        +String numeroLot
+        +Date dateDebut
+        +String statut
+        +lancer()
+        +terminer()
+    }
+
+    class MouvementStock {
+        +String id
+        +String type
+        +Float quantite
+        +Date date
+    }
+
+    class ReleveCCP {
+        +String id
+        +String etape
+        +Float valeur
+        +Boolean conforme
+        +Date horodatage
+        +String operateurId
+    }
+
+    class Commande {
+        +String id
+        +String client
+        +Date dateLivraison
+        +String statut
+        +creer()
+        +expedier()
+    }
+
+    class NonConformite {
+        +String id
+        +String description
+        +String gravite
+        +String actionCorrective
+    }
+
+    Utilisateur "1" --> "*" ReleveCCP : saisit
+    Utilisateur "1" --> "*" NonConformite : declare
+    
+    Stock "1" -- "*" MouvementStock : subit
+    
+    OrdreFabrication "1" --> "*" MouvementStock : consomme (MP)
+    OrdreFabrication "1" --> "*" MouvementStock : produit (PF)
+    OrdreFabrication "1" --> "*" ReleveCCP : controle
+    
+    Commande "1" --> "*" MouvementStock : reserve
+        </pre>
+    </div>
+
+    <h2>3. Flux de Traçabilité</h2>
+    <div class="diagram-container">
+        <pre class="mermaid">
+sequenceDiagram
+    participant Fourn as Fournisseur
+    participant Stock as Achat/Stock
+    participant Prod as Production
+    participant QA as Qualité (CCP)
+    participant Client as Client
+
+    Fourn->>Stock: Livraison Matière Première
+    Stock->>Stock: Génération Lot Interne (ex: L-100)
+    
+    Stock->>Prod: Consommation L-100
+    Prod->>QA: Enregistrement CCP (Température OK ?)
+    alt CCP OK
+        QA-->>Prod: Validation Étape
+    else CCP NOK
+        QA-->>Prod: BLOCAGE & Alerte
+    end
+    
+    Prod->>Prod: Transformation
+    Prod->>Stock: Création Produit Fini (ex: P-200)
+    
+    Client->>Stock: Commande
+    Stock->>Client: Expédition P-200 (Lié à L-100)
+         </pre>
+    </div>
+</body>
+
+</html>
